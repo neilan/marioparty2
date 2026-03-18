@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Debian and derivatives (apt)
-if cat /etc/os-release | grep -E 'ID=debian|ID_LIKE=(.*)debian' &> /dev/null; then
+if grep -qi debian /etc/os-release; then
     supported=true
 
     echo "Installing packages for Debian or derivative (apt)"
