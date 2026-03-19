@@ -58,7 +58,7 @@ sha1sum baserom.us.z64
 
 ## Quick setup (Debian / Ubuntu / WSL)
 
-From the directory that contains this `README.md` and `Makefile` (in WSL, use a path like `/mnt/d/git/marioparty2` or—preferably—a clone under your Linux home, e.g. `~/marioparty2`):
+From the directory that contains this `README.md` and `Makefile` (in WSL, use a path like `/mnt/c/git/marioparty2` or—preferably—a clone under your Linux home, e.g. `~/marioparty2`):
 
 ```bash
 bash ./install.sh
@@ -69,6 +69,7 @@ bash ./install.sh
 - Stops on the first error (`set -euo pipefail`).
 - Runs `apt-get update` and, on **Ubuntu**, enables the **`universe`** repository (needed for `python3-venv`, `python3-pip`, and `gcc-mips-linux-gnu` on minimal images such as default WSL Ubuntu).
 - Installs Python venv support (falls back to `python3.x-venv` if the `python3-venv` metapackage is unavailable).
+- Installs **`rsync`** (used by **`wsl-ephemeral-build.sh`** when building from `/mnt/...` on WSL).
 - Creates **`venv/`** and installs packages from `requirements.txt`.
 
 ### WSL and the project on a Windows drive (`/mnt/c/...`, `/mnt/d/...`, …)
@@ -125,6 +126,19 @@ Then build the ROM:
 make
 ```
 
+**WSL:** If the repo lives under **`/mnt/d/...`** (or any **`/mnt/<drive>/`** path), plain **`make`** cannot compile C there: bundled **gcc 2.7.2** fails on DrvFS (**`cpp: ... Value too large for defined data type`**). **`make setup`**, **`make split`**, and **`make clean`** still work on `/mnt/`.
+
+**Option A — Ephemeral build (no permanent Linux copy):** syncs to **`/tmp`** (Linux FS), builds, copies **`build/`** back. **`install.sh`** installs **`rsync`**. Edit on `D:` as usual; run after saving:
+
+```bash
+bash ./wsl-ephemeral-build.sh
+# Optional: bash ./wsl-ephemeral-build.sh COMPARE=0 -j$(nproc)
+```
+
+Set **`KEEP_EPHEMERAL_BUILD=1`** to leave the temp tree for debugging. Set **`WSL_EPHEMERAL_BUILD_DIR=/path`** to reuse a fixed directory instead of `/tmp/...`.
+
+**Option B — Full copy under `~/`:** keep a second checkout only on Linux disk (see previous README revision) if you prefer normal **`make`** there.
+
 - **Success with matching ROM:** build prints `OK` and `build/marioparty2.z64` matches `baserom.us.z64`.
 - **Success but non-matching (expected during active decomp):**
 
@@ -165,7 +179,7 @@ make
 
 Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC expect a Linux-style environment. Use **WSL2 with Ubuntu**, open a **WSL terminal**, and follow **Quick setup** and the build steps above.
 
-- **Repo location:** Works from **`/mnt/d/...`** (etc.) or from **`~/...`**. The installer handles venv on Windows-mounted paths automatically.
+- **Repo location:** Works from **`/mnt/c/...`** (etc.) or from **`~/...`**. The installer handles venv on Windows-mounted paths automatically.
 - **Line endings:** If `install.sh` fails with `$'\r': command not found` or odd `fi` errors, the file has Windows (CRLF) line endings. From WSL: `sed -i 's/\r$//' install.sh`, or configure Git/editor to use LF for `*.sh`.
 
 ---
@@ -192,6 +206,7 @@ Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC e
 - **venv / `ensurepip` / Operation not permitted on `/mnt/...`** — Use `install.sh` (venv under `~/.venvs` + symlink), or move the repo to your Linux home directory.
 - **Splat / import errors** — Activate the venv: `source venv/bin/activate` and `pip install -r requirements.txt`.
 - **GitHub Desktop / `open("venv"): Function not implemented`** — After WSL `install.sh`, `venv` may be a **symlink** to `~/.venvs/...`. Windows Git can’t open that target, so commits fail unless `venv` is ignored. This repo ignores both `venv/` and `venv` in `.gitignore`; pull latest, then retry. If it still fails, remove the symlink (`rm venv` in WSL), commit, then run `install.sh` again. You can also commit from **WSL** (`git add` / `git commit` in the repo).
+- **`cpp: include/common.h: Value too large for defined data type`** — Repo on **`/mnt/...`** under WSL. Use **`bash ./wsl-ephemeral-build.sh`** or build from a copy under **`~/...`**. Plain **`make`** on `/mnt/` is blocked by the Makefile with a short explanation.
 
 ---
 

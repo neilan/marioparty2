@@ -15,6 +15,9 @@ ifeq ($(wildcard $(BASEROM)),)
 $(error Baserom `$(BASEROM)' not found.)
 endif
 
+# Bundled gcc 2.7.2 uses 32-bit stat; DrvFS (/mnt/...) inode values overflow → cpp errors when compiling .c.
+BUILD_ON_WSL_DRVFS := $(shell cd "$(CURDIR)" && pwd -P 2>/dev/null | grep -q '^/mnt/' && grep -qi microsoft /proc/version 2>/dev/null && echo 1 || echo 0)
+
 # NON_MATCHING=1 implies COMPARE=0
 ifeq ($(NON_MATCHING),1)
 override COMPARE=0
@@ -95,6 +98,16 @@ build/src/overlays/ovl_00_Debug/D57F0.c : NOP_FIX = -Wa,--vr4300mul-off
 
 all: $(ROM)
 
+# Only full ROM build needs Linux FS; make setup / split / clean work from /mnt/ under WSL.
+check-wsl-drvfs-for-c:
+ifeq ($(BUILD_ON_WSL_DRVFS),1)
+	@echo >&2 "Cannot build the ROM from a Windows-mounted path under WSL (/mnt/c, /mnt/d, ...)."
+	@echo >&2 "Bundled gcc 2.7.2 fails with: cpp: ... Value too large for defined data type"
+	@echo >&2 "Use: bash ./wsl-ephemeral-build.sh   (builds in /tmp, copies build/ back)"
+	@echo >&2 "Or copy the repo to ~/ and run make there."
+	@false
+endif
+
 -include $(DEPENDS)
 
 clean:
@@ -143,9 +156,9 @@ $(BUILD_DIR)/$(TARGET).elf: $(OBJECTS)
 	$(V)$(LD) $(LDFLAGS) -o $@
 
 # Convert the .elf to the final rom
-$(ROM): $(BUILD_DIR)/$(TARGET).elf
+$(ROM): check-wsl-drvfs-for-c $(BUILD_DIR)/$(TARGET).elf
 	@$(PRINT)$(GREEN)Creating z64: $(ENDGREEN)$(BLUE)$@$(ENDBLUE)$(ENDLINE)
-	$(V)$(OBJCOPY) $< $@ -O binary
+	$(V)$(OBJCOPY) $(ELF) $@ -O binary
 	$(V)$(N64CKSUM) $@
 ifeq ($(COMPARE),1)
 	@$(DIFF) $(BASEROM) $(ROM) && printf "OK\n" || (echo 'The build succeeded, but did not match the base ROM. This is expected if you are making changes to the game. To skip this check, use "make COMPARE=0".' && false)
@@ -153,7 +166,7 @@ endif
 
 ### Make Settings ###
 
-.PHONY: all clean distclean test setup split
+.PHONY: all clean distclean test setup split check-wsl-drvfs-for-c
 
 # Remove built-in implicit rules to improve performance
 MAKEFLAGS += --no-builtin-rules

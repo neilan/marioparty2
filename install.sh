@@ -27,6 +27,7 @@ if grep -qi debian /etc/os-release; then
 
     sudo apt-get install -y python3-pip
     sudo apt-get install -y gcc-mips-linux-gnu
+    sudo apt-get install -y rsync
     
     # Check if requirements.txt exists
     if [ ! -f "requirements.txt" ]; then
