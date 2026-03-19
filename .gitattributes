@@ -1,0 +1,5 @@
+# Consistent LF for shell/Make so WSL/Linux and CI stay happy; reduces CRLF warnings on Windows.
+* text=auto
+*.sh text eol=lf
+Makefile text eol=lf
+*.mk text eol=lf

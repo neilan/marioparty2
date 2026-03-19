@@ -22,8 +22,10 @@ When the decomp **fully matches** the base ROM, `make` verifies byte-for-byte id
 
 ### OS
 
-- **Linux** (recommended), or **WSL2** on Windows — the toolchain expects a Unix-like environment (`make`, `bash`, MIPS GNU binutils, bundled GCC 2.7.2 for MIPS).
+- **Linux** (recommended), or **WSL2** with **Ubuntu** on Windows 11/10 — the toolchain expects a Unix-like environment (`make`, `bash`, MIPS GNU binutils, bundled GCC 2.7.2 for MIPS).
 - **macOS** may work with MIPS cross-binutils installed via Homebrew or similar (not officially covered by `install.sh`).
+
+On WSL, run all commands **inside** the Ubuntu (or other Debian-based) distribution, not in PowerShell or CMD.
 
 ### Software
 
@@ -56,23 +58,51 @@ sha1sum baserom.us.z64
 
 ## Quick setup (Debian / Ubuntu / WSL)
 
-From the directory that contains this `README.md` and `Makefile`:
+From the directory that contains this `README.md` and `Makefile` (in WSL, use a path like `/mnt/d/git/marioparty2` or—preferably—a clone under your Linux home, e.g. `~/marioparty2`):
 
 ```bash
-chmod +x install.sh
-./install.sh
+bash ./install.sh
 ```
 
-That script (Debian-based only) installs `python3-venv`, `gcc-mips-linux-gnu`, creates `venv/`, and installs Python packages from `requirements.txt`.
+`install.sh` (Debian-based distros only):
 
-**Manual equivalent:**
+- Stops on the first error (`set -euo pipefail`).
+- Runs `apt-get update` and, on **Ubuntu**, enables the **`universe`** repository (needed for `python3-venv`, `python3-pip`, and `gcc-mips-linux-gnu` on minimal images such as default WSL Ubuntu).
+- Installs Python venv support (falls back to `python3.x-venv` if the `python3-venv` metapackage is unavailable).
+- Creates **`venv/`** and installs packages from `requirements.txt`.
+
+### WSL and the project on a Windows drive (`/mnt/c/...`, `/mnt/d/...`, …)
+
+Python virtualenvs **cannot** be created reliably inside a repo that lives on DrvFS (paths under `/mnt/<letter>/`). In that case the script:
+
+1. Creates the real environment under **`~/.venvs/marioparty2-<id>/`** (on the Linux filesystem).
+2. Places a **`venv` symlink** in the repo pointing there.
+
+Use **`source venv/bin/activate`** as usual; `pip` and `make` still see `./venv`. Each repo path gets its own `~/.venvs/...` directory.
+
+**Optional:** Clone or copy the project to **`~/marioparty2`** (ext4) for a normal in-repo `venv/` folder and often faster I/O than `/mnt/...`.
+
+**Manual equivalent** (typical Linux filesystem path only):
 
 ```bash
+sudo apt update
+sudo apt install -y software-properties-common
+sudo add-apt-repository -y universe   # Ubuntu: required on many WSL installs
 sudo apt update
 sudo apt install -y python3-venv python3-pip gcc-mips-linux-gnu build-essential
 
 python3 -m venv venv
-source venv/bin/activate   # On Windows WSL: same command
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+If the repo is on **`/mnt/...`** under WSL, create the venv on Linux disk instead, then link it:
+
+```bash
+mkdir -p ~/.venvs
+python3 -m venv ~/.venvs/marioparty2
+ln -sfn ~/.venvs/marioparty2 venv
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -133,7 +163,10 @@ make
 
 ## Windows (native)
 
-Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC expect a Linux-style environment. Use **WSL2 (Ubuntu)** and follow the Linux steps inside WSL, with the project (and baserom) on the Linux filesystem or accessible from `/mnt/...` (WSL on `/mnt` can be slower).
+Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC expect a Linux-style environment. Use **WSL2 with Ubuntu**, open a **WSL terminal**, and follow **Quick setup** and the build steps above.
+
+- **Repo location:** Works from **`/mnt/d/...`** (etc.) or from **`~/...`**. The installer handles venv on Windows-mounted paths automatically.
+- **Line endings:** If `install.sh` fails with `$'\r': command not found` or odd `fi` errors, the file has Windows (CRLF) line endings. From WSL: `sed -i 's/\r$//' install.sh`, or configure Git/editor to use LF for `*.sh`.
 
 ---
 
@@ -146,7 +179,7 @@ Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC e
 | `include/`        | Headers                                   |
 | `marioparty2.yaml`| Splat segment configuration               |
 | `tools/`          | `n64cksum.py`, bundled GCC 2.7.2, helpers |
-| `venv/`           | Python virtualenv (created locally)       |
+| `venv/`           | Python virtualenv (local dir, or **symlink** to `~/.venvs/...` on WSL when the repo is under `/mnt/`) |
 
 ---
 
@@ -154,8 +187,11 @@ Native Windows builds are **not** supported: the Makefile and bundled MIPS GCC e
 
 - **`Baserom 'baserom.us.z64' not found`** — Put the US ROM in the same directory as the `Makefile`, named exactly `baserom.us.z64`.
 - **SHA-1 mismatch** — Wrong region or bad dump; use the US version that matches the SHA-1 above.
-- **`mips-linux-gnu-as` not found** — Install `gcc-mips-linux-gnu` (package name may differ on non-Debian distros).
+- **`mips-linux-gnu-as` not found** — Install `gcc-mips-linux-gnu` (on Ubuntu/WSL, enable **universe**—`install.sh` does this—or `sudo apt install gcc-mips-linux-gnu` after `add-apt-repository universe`).
+- **`python3-venv` / no installation candidate** — Run `install.sh`, or manually enable **universe** and `sudo apt update` (see Quick setup).
+- **venv / `ensurepip` / Operation not permitted on `/mnt/...`** — Use `install.sh` (venv under `~/.venvs` + symlink), or move the repo to your Linux home directory.
 - **Splat / import errors** — Activate the venv: `source venv/bin/activate` and `pip install -r requirements.txt`.
+- **GitHub Desktop / `open("venv"): Function not implemented`** — After WSL `install.sh`, `venv` may be a **symlink** to `~/.venvs/...`. Windows Git can’t open that target, so commits fail unless `venv` is ignored. This repo ignores both `venv/` and `venv` in `.gitignore`; pull latest, then retry. If it still fails, remove the symlink (`rm venv` in WSL), commit, then run `install.sh` again. You can also commit from **WSL** (`git add` / `git commit` in the repo).
 
 ---
 

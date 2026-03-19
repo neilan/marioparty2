@@ -8,4 +8,6 @@ expected/
 marioparty2.ld
 ctx.c
 __pycache__
+# Match real dir (venv/) and WSL symlink (venv -> ~/.venvs/...); Windows Git breaks on the latter if not ignored
 venv/
+venv
